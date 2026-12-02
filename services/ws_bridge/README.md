@@ -1,206 +1,168 @@
-# 🌉 WSB (WebSocket Bridge - Viết bằng Rust)
-
-Một công cụ tạo đường hầm (tunnel bridge) đa giao thức, bất đồng bộ với hiệu năng cực cao được viết hoàn toàn bằng **Rust** và **Tokio**. `wsb` đóng gói và truyền tải toàn bộ luồng dữ liệu **TCP**, **UDP** và **HTTP** thông qua giao thức **WebSocket** (`ws://` hoặc `wss://`), giúp kết nối an toàn tới bất kỳ dịch vụ nội bộ nào trên máy chủ từ xa (như **Kaggle Notebooks**, Google Colab, Docker, Linux VM) qua các dịch vụ web tunnel thông dụng (như **Cloudflare Quick Tunnel**) mà **không cần mở cổng TCP thô (raw TCP port-forwarding) hay IP tĩnh**.
-
----
-
-## ✨ Tính Năng Nổi Bật
-
-- 🦀 **Rust Thuần & Tokio**: Xây dựng trên nền tảng `tokio`, `tokio-tungstenite` và `rustls` cho độ trễ cực thấp, thông lượng I/O cao, tiêu tốn ít RAM và không phụ thuộc vào thư viện C bên ngoài.
-- ⚡ **Cú pháp CLI ngắn gọn**: Sử dụng bộ lệnh đơn giản: `wsb server` và `wsb client`.
-- 🔌 **Hỗ Trợ Toàn Diện Mọi Giao Thức**:
-  - **TCP**: Kết nối tới mọi dịch vụ TCP (MySQL, PostgreSQL, Redis, SSH, MongoDB, Kafka, v.v.).
-  - **UDP**: Truyền tải gói tin datagram (truy vấn DNS, máy chủ game, Syslog, v.v.) kèm cơ chế tự động theo dõi phiên (session tracking) và giải phóng khi hết thời gian chờ (idle timeout).
-  - **HTTP**: Truy cập ứng dụng web (phpMyAdmin, REST API, dashboard quản trị) kèm tính năng **tự động viết lại header `Host`** để Apache/Nginx nhận diện đúng virtual host và xử lý redirect/cookie chính xác.
-  - 🧦 **SOCKS5 Dynamic Proxy**: Tích hợp sẵn máy chủ SOCKS5 proxy cục bộ, cho phép trình duyệt, `curl` hoặc các phần mềm quản trị database truy cập linh hoạt tới **bất kỳ cổng/dịch vụ nào** trên remote server qua một cổng duy nhất mà không cần map từng cổng riêng.
-- 🔒 **Bảo Mật Cao**: Cơ chế xác thực bằng token bí mật (`SECRET`) ngay khi bắt tay (handshake) và hỗ trợ danh sách trắng (`allowed_targets`) trên server.
-- ⚙️ **Cấu Hình Linh Hoạt**: Hỗ trợ đồng thời cả file cấu hình TOML rõ ràng lẫn cờ tham số dòng lệnh (CLI flags) nhanh.
-- 🌐 **Tương Thích Tuyệt Đối Với Cloudflare Tunnel**: Hoạt động mượt mà với `cloudflared tunnel --url http://127.0.0.1:8766`.
+<p align="center">
+  <h1 align="center">🌉 WSB — WebSocket Bridge</h1>
+  <p align="center">
+    <strong>High-performance multi-protocol tunnel bridge over WebSocket, built in Rust.</strong>
+  </p>
+  <p align="center">
+    <img alt="Platform" src="https://img.shields.io/badge/Platform-Linux%20x86__64-FCC624?logo=linux&logoColor=black">
+    <img alt="Tokio" src="https://img.shields.io/badge/async-Tokio-blue?logo=rust">
+    <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
+    <img alt="Version" src="https://img.shields.io/badge/version-0.2.0-blueviolet">
+  </p>
+  <p align="center">
+    <strong>English</strong> ｜ <a href="README.zh-CN.md">中文</a> ｜ <a href="README.vi.md">Tiếng Việt</a>
+  </p>
+</p>
 
 ---
 
-## 📐 Kiến Trúc & Luồng Dữ Liệu
+**WSB (`wsb` v0.2.0)** encapsulates and forwards **TCP**, **UDP**, **HTTP**, and **SOCKS5** traffic over **WebSocket** (`ws://` / `wss://`), allowing secure access to internal services on a remote host (such as **Kaggle Notebooks**, Google Colab, Docker containers, or Linux VPS/VMs) behind web tunnels like **Cloudflare Quick Tunnel** — **without opening raw TCP/UDP ports or needing a static IP**.
+
+This package includes the pre-built **Linux x86_64** executable [`wsb`](wsb) along with sample server and client TOML configurations.
+
+## Table of Contents
+
+- [Features](#-features)
+- [Architecture & Data Flow](#-architecture--data-flow)
+- [Getting Started](#-getting-started)
+- [Quick Start](#-quick-start)
+  - [1. Server (Kaggle / Remote Linux Host)](#1-server-kaggle--remote-linux-host)
+  - [2. Client (Local Linux Machine)](#2-client-local-linux-machine)
+- [Usage Examples](#-usage-examples)
+- [CLI Reference](#%EF%B8%8F-cli-reference)
+- [TOML Configuration](#-toml-configuration)
+- [Project Structure](#%EF%B8%8F-project-structure)
+- [License](#-license)
+
+---
+
+## ✨ Features
+
+| Feature | Description |
+|---|---|
+| ⚡ **Pre-Built Linux Binary** | Ships as a standalone Linux `x86_64` ELF executable (`wsb` v0.2.0) powered by Rust + Tokio (`tokio-tungstenite`) — low latency, minimal memory usage, no Rust toolchain required. |
+| 🔌 **TCP Tunnel** | Forward any TCP service: MySQL, PostgreSQL, Redis, SSH, MongoDB, Kafka, etc. |
+| 📡 **UDP Tunnel** | Forward UDP datagrams (up to 64 KB per packet, e.g., DNS, Syslog, game servers) with automatic per-peer session tracking (100-packet queue) and a 60s idle timeout. |
+| 🌐 **HTTP Tunnel** | Access remote web apps (phpMyAdmin, REST APIs, admin dashboards) with **automatic `Host` header rewriting** to the target address, supporting HTTP/1.1 Keep-Alive, `Content-Length`, `Transfer-Encoding: chunked`, and `Upgrade`/WebSocket passthrough. |
+| 🧦 **SOCKS5 Dynamic Proxy** | Built-in SOCKS5 proxy (`CONNECT` with no-auth) supporting IPv4, IPv6, and domain names — route browsers, `curl`, database GUIs, and SSH to **any remote port/host** through one local port. |
+| 🔒 **Security** | Constant-time token verification during handshake, auto-generated 256-bit (64-hex) tokens or custom static tokens, plus an optional server-side `allowed_targets` whitelist. |
+| ⚙️ **Flexible Configuration** | Combine TOML config files (`config.server.toml`, `config.client.toml`), CLI flags, and environment variables (`WS_BRIDGE_LISTEN`, `WS_BRIDGE_URL`, `WS_BRIDGE_TOKEN`, `RUST_LOG`). |
+| ☁️ **Cloudflare Tunnel Ready** | Works seamlessly with `cloudflared tunnel --url http://127.0.0.1:8766`. |
+| 🔐 **TLS & Network Resilience** | Uses `rustls` (WebPKI roots) on Linux/macOS with no OpenSSL runtime dependency. Client resolves DNS and attempts **IPv4 addresses before IPv6** (10s timeout per address) with `TCP_NODELAY` enabled. |
+| 🫀 **Keepalive & Half-Close** | Sends WebSocket `Ping` frames every 25s to keep idle tunnels alive behind proxies/CDNs, and preserves TCP half-close semantics via `wsb:eof` control messages. |
+
+---
+
+## 📐 Architecture & Data Flow
 
 ```text
-Máy Cục Bộ (Client)                                   Máy Chủ Từ Xa (Server / Kaggle)
-===================                                   ===============================
+  Local Machine (Client)                           Remote Linux Host (Server)
+  ======================                           ==========================
 
-[ Phần mềm MySQL / DBeaver ] (TCP :13306)
-[ Redis CLI                ] (TCP :16379)
-[ Trình duyệt Web          ] (HTTP :18080)
-[ DNS Client               ] (UDP :10053)
-[ Ứng dụng dùng SOCKS5     ] (SOCKS5 :1080)
-            │
-            ▼
-┌─────────────────────────────────┐
-│        wsb client (Rust)        │
-└─────────────────────────────────┘
-            │
-            ▼  WebSocket Binary Frames (WSS)
-┌─────────────────────────────────┐
-│  Cloudflare Tunnel / Web Proxy  │
-│  (https://*.trycloudflare.com)  │
-└─────────────────────────────────┘
-            │
-            ▼
-┌─────────────────────────────────┐
-│        wsb server (Rust)        │ (Port 8766)
-└─────────────────────────────────┘
-            │
-            ├──► [ MySQL Database  ] (TCP :3306)
-            ├──► [ Redis Cache     ] (TCP :6379)
-            ├──► [ Apache/phpMyAdmin] (HTTP :80)
-            ├──► [ Dịch vụ SSH     ] (TCP :22)
-            └──► [ DNS Resolver    ] (UDP :53)
+  [ MySQL / DBeaver   ] ─ TCP :13306 ─┐
+  [ Redis CLI         ] ─ TCP :16379 ─┤
+  [ Web Browser       ] ─ HTTP :18080 ┤
+  [ DNS Client        ] ─ UDP :10053 ─┤
+  [ SOCKS5 App        ] ─ SOCKS5 :1080┤
+                                      │
+                              ┌───────▼───────────────┐
+                              │    wsb client         │
+                              └───────┬───────────────┘
+                                      │  WS Binary Frames (ws:// or wss://)
+                              ┌───────▼───────────────┐
+                              │  Cloudflare Tunnel /   │
+                              │  Reverse Proxy (opt.)  │
+                              │  (https://*.trycloudflare.com)
+                              └───────┬───────────────┘
+                                      │
+                              ┌───────▼───────────────┐
+                              │    wsb server         │  :8766
+                              └───────┬───────────────┘
+                                      │
+                                      ├──► MySQL      :3306
+                                      ├──► Redis      :6379
+                                      ├──► Apache/Web :80
+                                      ├──► SSH        :22
+                                      └──► DNS        :53
 ```
+
+**How it works:**
+
+1. The **client** (`wsb client`) binds local listeners for configured TCP, UDP, HTTP, and/or SOCKS5 rules.
+2. When traffic arrives, the client opens a WebSocket connection (`ws://` or `wss://`) using IPv4-first fallback and sends a JSON **handshake** containing `token`, `protocol` (`tcp`, `udp`, or `http`; SOCKS5 uses `tcp`), and `target`.
+3. The **server** (`wsb server`) validates the token (constant-time), checks `allowed_targets` (if configured), **connects to the target service first** (10s timeout), and returns a JSON `HandshakeResponse`.
+4. Payload bytes are bridged bidirectionally using WebSocket binary frames, with `Ping` frames every 25s and TCP half-close (`EOF`) propagation.
 
 ---
 
-## 📦 Hướng Dẫn Cài Đặt Cargo & Rust
+## 📦 Getting Started
 
-Nếu hệ thống của bạn chưa có sẵn `cargo` và `rustc`, bạn có thể cài đặt nhanh theo hướng dẫn dưới đây:
+No compiler or Rust toolchain is needed on Linux `x86_64`. Grant execute permission to [`wsb`](wsb):
 
-### 1. Trên Linux / Kaggle / Google Colab / Ubuntu
-- **Cài qua `rustup` chính thức (Khuyên dùng - luôn có bản mới nhất)**:
-  ```bash
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-  source "$HOME/.cargo/env"
-  ```
-- **Kiểm tra cài đặt**:
-  ```bash
-  cargo --version
-  rustc --version
-  ```
-
-### 2. Trên Windows
- **Tải và chạy file `rustup-init.exe` từ trang chủ [https://rustup.rs/](https://rustup.rs/) (chọn tùy chọn mặc định `1` để cài đặt).**
-- **Kiểm tra cài đặt**:
-  ```powershell
-  cargo --version
-  ```
-
-### 3. Trên macOS
 ```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-source "$HOME/.cargo/env"
-# hoặc cài qua brew:
-# brew install rust
+chmod 755 ./wsb
 ```
 
----
+Verify the binary:
 
-## 🚀 Hướng Dẫn Biên Dịch (Build)
-
-### Trên Linux / Kaggle / Google Colab
-Dự án đã có sẵn script tự động kiểm tra và cài đặt Rust nếu môi trường chưa có:
 ```bash
-# Chạy script tự động cài đặt Rust (nếu thiếu) và biên dịch:
-bash services/ws_bridge/build.sh
-
-# Hoặc biên dịch trực tiếp bằng Cargo:
-cargo build --release
+./wsb --version
+# Output: wsb 0.2.0
 ```
-File thực thi sau khi build nằm tại: `target/release/wsb`.
 
 > [!TIP]
-> Bạn có thể chạy trực tiếp bằng đường dẫn `./target/release/wsb`, hoặc copy vào PATH để có thể gõ lệnh `wsb` từ bất kỳ thư mục nào:
+> Install `wsb` to your `PATH` for global access:
 > ```bash
-> cp target/release/wsb ~/.local/bin/   # hoặc sudo cp target/release/wsb /usr/local/bin/
+> sudo cp wsb /usr/local/bin/
 > ```
 
-### Trên Windows
-```powershell
-cargo build --release
-```
-File thực thi: `target\release\wsb.exe`.
+> [!NOTE]
+> The Linux `wsb` binary supports both `server` and `client` modes. If your local machine runs Windows, use the Windows `wsb.exe` release on Windows as the client while running `./wsb server` on your remote Linux host (e.g., Kaggle, Google Colab, Ubuntu VPS).
 
 ---
 
-## 📖 Hướng Dẫn Khởi Chạy Nhanh
+## 📖 Quick Start
 
-### 1. Phía Server (Kaggle / Máy chủ từ xa)
+### 1. Server (Kaggle / Remote Linux Host)
 
-#### Cách 1: Dùng file cấu hình `config.server.toml`
+**Using the sample config file ([`config.server.toml`](config.server.toml)):**
 ```bash
-./target/release/wsb server -c config.server.toml
+./wsb server -c config.server.toml
 ```
 
-#### Cách 2: Dùng cờ lệnh trực tiếp (CLI flags)
+**Using CLI flags:**
 ```bash
-# Tự động tạo token ngẫu nhiên bảo mật 256-bit (Khuyên dùng):
-./target/release/wsb server --listen 0.0.0.0:8766
+# Auto-generate a 256-bit secure token on startup (recommended):
+./wsb server --listen 0.0.0.0:8766
 
-# Hoặc chỉ định token cố định theo ý muốn:
-./target/release/wsb server --listen 0.0.0.0:8766 --token "mat-khau-bi-mat"
+# Or specify a static token and target whitelist:
+./wsb server --listen 0.0.0.0:8766 --token "my-secret-token" --allow 127.0.0.1:3306 --allow 127.0.0.1:80
 
-# Tạo riêng một token ngẫu nhiên để lưu vào file cấu hình:
-./target/release/wsb gen-token
+# Generate a 256-bit (64-hex) token to paste into config files:
+./wsb gen-token
 ```
 
-#### Public server ra internet bằng Cloudflare Tunnel:
+**Optional — Expose the server via Cloudflare Quick Tunnel:**
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8766 --no-autoupdate
+# → https://xxx-xxx-xxx.trycloudflare.com
 ```
-Cloudflare sẽ in ra một địa chỉ HTTPS công khai dạng:
-`https://xxx-xxx-xxx.trycloudflare.com`
+*(Use `wss://xxx-xxx-xxx.trycloudflare.com` as `ws_url` on the client, or `ws://<server-ip>:8766` for direct connections.)*
 
----
+### 2. Client (Local Linux Machine)
 
-### 2. Phía Client (Máy tính cá nhân)
+**Using the sample config file ([`config.client.toml`](config.client.toml)):**
 
-#### Cách 1: Dùng file cấu hình `config.client.toml`
-Mở file [config.client.toml] và điền URL Cloudflare cùng token:
-```toml
-# Địa chỉ WebSocket Server (Cloudflare tunnel)
-ws_url = "wss://xxx-xxx-xxx.trycloudflare.com"
-
-# Token bí mật khớp với server
-token = "mat-khau-bi-mat"
-
-# (Tùy chọn) Bật SOCKS5 Proxy động
-socks5 = "127.0.0.1:1080"
-
-# --- Danh sách các cổng cần chuyển tiếp ---
-
-# 1. Đường hầm TCP cho MySQL
-[[tunnels]]
-name = "mysql"
-protocol = "tcp"
-listen = "127.0.0.1:13306"
-target = "127.0.0.1:3306"
-
-# 2. Đường hầm TCP cho Redis
-[[tunnels]]
-name = "redis"
-protocol = "tcp"
-listen = "127.0.0.1:16379"
-target = "127.0.0.1:6379"
-
-# 3. Đường hầm HTTP cho phpMyAdmin / Web
-[[tunnels]]
-name = "web_phpmyadmin"
-protocol = "http"
-listen = "127.0.0.1:18080"
-target = "127.0.0.1:80"
-
-# 4. Đường hầm UDP cho DNS
-[[tunnels]]
-name = "dns"
-protocol = "udp"
-listen = "127.0.0.1:10053"
-target = "1.1.1.1:53"
-```
-
-Chạy client với cấu hình trên:
+Edit `ws_url` and `token` in `config.client.toml`, then run:
 ```bash
-./target/release/wsb client -c config.client.toml
+./wsb client -c config.client.toml
 ```
 
-#### Cách 2: Dùng dòng lệnh (CLI flags) nhanh gọn
+**Using CLI flags:**
 ```bash
-./target/release/wsb client \
+./wsb client \
   --ws "wss://xxx-xxx-xxx.trycloudflare.com" \
-  --token "mat-khau-bi-mat" \
+  --token "my-secret-token" \
   --tcp 127.0.0.1:13306=127.0.0.1:3306 \
   --tcp 127.0.0.1:16379=127.0.0.1:6379 \
   --http 127.0.0.1:18080=127.0.0.1:80 \
@@ -208,67 +170,190 @@ Chạy client với cấu hình trên:
   --socks5 127.0.0.1:1080
 ```
 
+> [!TIP]
+> You can combine `-c config.client.toml` with `--ws`, `--token`, `--socks5`, or extra `--tcp` / `--udp` / `--http` flags.
+
 ---
 
-## 🎯 Ví Dụ Sử Dụng Chi Tiết Từng Giao Thức
+## 🎯 Usage Examples
 
-### 1. Kết nối cơ sở dữ liệu MySQL (Giao thức TCP)
-Mở các công cụ quản trị như DBeaver, Navicat, MySQL Workbench hoặc VS Code:
-- **Host**: `127.0.0.1`
-- **Port**: `13306`
-- **User / Password**: Nhập tài khoản MySQL trên máy chủ (ví dụ `admin`).
+### MySQL via TCP Tunnel
 
-Hoặc kiểm tra kết nối bằng script Python có sẵn:
+Connect with DBeaver, Navicat, MySQL Workbench, or the `mysql` CLI:
 ```bash
-python test/test_mysql.py
+mysql -h 127.0.0.1 -P 13306 -u <your_user> -p
 ```
+- **Host:** `127.0.0.1` &nbsp;|&nbsp; **Port:** `13306`
 
-### 2. Truy cập phpMyAdmin / Web (Giao thức HTTP)
-Mở trình duyệt web và truy cập địa chỉ:
+### phpMyAdmin / Web via HTTP Tunnel
+
+Open in your browser:
 ```text
 http://127.0.0.1:18080/phpmyadmin/
 ```
-> [!NOTE]
-> `wsb` tự động viết lại header `Host: 127.0.0.1:80` để Apache và phpMyAdmin nhận diện đúng cấu hình virtual host và xử lý redirect chính xác, tránh lỗi chuyển hướng sai trang.
 
-### 3. Phân giải tên miền DNS (Giao thức UDP)
-Kiểm tra khả năng truyền tải UDP bằng công cụ `nslookup` hoặc `dig` qua cổng UDP local `10053`:
+> [!NOTE]
+> `wsb` automatically rewrites the `Host` request header to the remote `target` (e.g., `127.0.0.1:80`) so Apache/Nginx matches the expected virtual host and avoids redirect loops.
+
+### DNS via UDP Tunnel
+
 ```bash
-nslookup google.com 127.0.0.1 -port=10053
+dig @127.0.0.1 -p 10053 google.com
+# or: nslookup -port=10053 google.com 127.0.0.1
 ```
 
-### 4. Sử dụng SOCKS5 Dynamic Proxy
-Chỉ với duy nhất một cổng proxy `127.0.0.1:1080`, bạn có thể truy cập **mọi dịch vụ nội bộ** trên máy chủ từ xa:
-- **Truy cập web bằng `curl`**:
-  ```bash
-  curl --socks5-hostname 127.0.0.1:1080 http://127.0.0.1:80/phpmyadmin/
-  ```
-- **Trình duyệt Web (Chrome / Firefox với tiện ích SwitchyOmega)**:
-  Cấu hình SOCKS5 proxy tới `127.0.0.1:1080` để duyệt toàn bộ các trang nội bộ trên server mà không cần cấu hình port forwarding từng trang.
-- **SSH qua SOCKS5 ProxyCommand**:
-  ```bash
-  ssh -o "ProxyCommand=nc -X 5 -x 127.0.0.1:1080 %h %p" root@127.0.0.1
-  ```
+### SOCKS5 Dynamic Proxy
+
+With a single local port (`127.0.0.1:1080`), forward TCP connections to any remote host and port dynamically:
+
+```bash
+# HTTP request through SOCKS5 (remote DNS resolution)
+curl --socks5-hostname 127.0.0.1:1080 http://127.0.0.1:80/phpmyadmin/
+
+# SSH through SOCKS5
+ssh -o "ProxyCommand=nc -X 5 -x 127.0.0.1:1080 %h %p" root@127.0.0.1
+```
+
+**Browser:** Configure your SOCKS5 proxy as `127.0.0.1:1080` (e.g., SwitchyOmega or Firefox proxy settings).  
+*(Limitation: the built-in SOCKS5 server supports `CONNECT` with no-authentication only; `BIND` and `UDP ASSOCIATE` are not supported.)*
 
 ---
 
-## ⚙️ Bảng Tra Cứu Tham Số Dòng Lệnh (CLI Reference)
+## ⚙️ CLI Reference
 
-### Lệnh `wsb server`
-| Cờ (Flag) | Biến môi trường | Giá trị mặc định | Giải thích chức năng |
-|---|---|---|---|
-| `-c, --config <PATH>` | - | - | Đường dẫn tới file cấu hình TOML của server |
-| `-l, --listen <ADDR>` | `WS_BRIDGE_LISTEN` | `0.0.0.0:8766` | Địa chỉ IP và cổng lắng nghe kết nối WebSocket |
-| `-t, --token <SECRET>` | `WS_BRIDGE_TOKEN` | `auto` (tự sinh 256-bit) | Chuỗi bí mật dùng để xác thực client khi kết nối |
-| `--allow <TARGET>` | - | `(cho phép tất cả)` | Giới hạn chỉ cho phép kết nối tới các target cụ thể (vd: `127.0.0.1:3306`) |
+### `wsb server`
 
-### Lệnh `wsb client`
-| Cờ (Flag) | Biến môi trường | Giá trị mặc định | Giải thích chức năng |
+| Flag | Env | Default | Description |
 |---|---|---|---|
-| `-c, --config <PATH>` | - | - | Đường dẫn tới file cấu hình TOML của client |
-| `-w, --ws <URL>` | `WS_BRIDGE_URL` | - | URL WebSocket của máy chủ từ xa (`wss://...` hoặc `ws://...`) |
-| `-t, --token <SECRET>` | `WS_BRIDGE_TOKEN` | `12345` | Chuỗi bí mật xác thực (phải khớp với server) |
-| `--tcp <LISTEN=TARGET>` | - | - | Khởi tạo đường hầm TCP (vd: `127.0.0.1:13306=127.0.0.1:3306`) |
-| `--udp <LISTEN=TARGET>` | - | - | Khởi tạo đường hầm UDP (vd: `127.0.0.1:10053=1.1.1.1:53`) |
-| `--http <LISTEN=TARGET>` | - | - | Khởi tạo đường hầm HTTP có hỗ trợ viết lại Host header |
-| `--socks5 <LISTEN>` | - | - | Bật SOCKS5 dynamic proxy trên cổng chỉ định (vd: `127.0.0.1:1080`) |
+| `-c, --config <CONFIG>` | — | — | Path to server TOML configuration file |
+| `-l, --listen <LISTEN>` | `WS_BRIDGE_LISTEN` | `0.0.0.0:8766` | WebSocket listen address |
+| `-t, --token <TOKEN>` | `WS_BRIDGE_TOKEN` | `auto` | Shared auth token (`auto` / `generate` / empty generates a 256-bit token on startup) |
+| `--allow <ALLOWED>` | — | All targets | Allowed `host:port` target whitelist (repeatable; overrides `allowed_targets` in config) |
+
+### `wsb client`
+
+| Flag | Env | Default | Description |
+|---|---|---|---|
+| `-c, --config <CONFIG>` | — | — | Path to client TOML configuration file |
+| `-w, --ws <WS_URL>` | `WS_BRIDGE_URL` | *Required* | Remote WebSocket server URL (`wss://...` or `ws://...`) |
+| `-t, --token <TOKEN>` | `WS_BRIDGE_TOKEN` | `12345` | Shared secret token matching the server |
+| `--tcp <LISTEN=TARGET>` | — | — | Add a TCP tunnel rule (repeatable, e.g., `127.0.0.1:13306=127.0.0.1:3306`) |
+| `--udp <LISTEN=TARGET>` | — | — | Add a UDP tunnel rule (repeatable, e.g., `127.0.0.1:10053=1.1.1.1:53`) |
+| `--http <LISTEN=TARGET>` | — | — | Add an HTTP tunnel rule with `Host` rewrite (repeatable) |
+| `--socks5 <LISTEN_ADDR>` | — | — | Enable SOCKS5 dynamic proxy (e.g., `127.0.0.1:1080`; overrides config `socks5`) |
+
+> [!TIP]
+> Run with `RUST_LOG=debug ./wsb ...` to inspect per-connection tunnel and handshake logs. Default filter is `wsb=info,info`.
+
+### `wsb gen-token`
+
+Prints a cryptographically secure 256-bit random token (64 lowercase hexadecimal characters) to stdout.
+
+---
+
+## 📄 TOML Configuration
+
+<details>
+<summary><strong>config.server.toml</strong></summary>
+
+```toml
+# ===============================================
+# WS-BRIDGE SERVER CONFIGURATION
+# ===============================================
+
+# Port to listen for incoming WebSocket connections
+listen = "0.0.0.0:8766"
+
+# Secret token required from clients to authenticate.
+# Set to "auto" (default) to automatically generate a cryptographically secure 256-bit token on startup,
+# or specify your own static secret token.
+token = "auto"
+
+# Optional security whitelist of permitted target addresses.
+# If omitted or commented out, client can connect to any target address.
+# allowed_targets = [
+#     "127.0.0.1:3306",  # MySQL
+#     "127.0.0.1:6379",  # Redis
+#     "127.0.0.1:80",    # HTTP / phpMyAdmin
+#     "127.0.0.1:22",    # SSH
+#     "1.1.1.1:53",      # DNS
+# ]
+```
+</details>
+
+<details>
+<summary><strong>config.client.toml</strong></summary>
+
+```toml
+# ===============================================
+# WS-BRIDGE CLIENT CONFIGURATION
+# ===============================================
+
+# Remote WebSocket URL (e.g. Cloudflare tunnel URL or direct domain)
+ws_url = "wss://xxx-xxx-xxx.trycloudflare.com"
+
+# Secret token matching the server config
+token = "<your_token>"
+
+# Optional: SOCKS5 Dynamic Proxy
+# Enables transparent tunneling to ANY remote host/port through a single local port!
+socks5 = "127.0.0.1:1080"
+
+# --- Static Port Forwarding Rules ---
+
+# 1. MySQL TCP Tunnel
+[[tunnels]]
+name = "mysql"
+protocol = "tcp"
+listen = "127.0.0.1:13306"
+target = "127.0.0.1:3306"
+
+# 2. Redis TCP Tunnel
+[[tunnels]]
+name = "redis"
+protocol = "tcp"
+listen = "127.0.0.1:16379"
+target = "127.0.0.1:6379"
+
+# 3. HTTP Web Server / phpMyAdmin
+[[tunnels]]
+name = "web_phpmyadmin"
+protocol = "http"
+listen = "127.0.0.1:18080"
+target = "127.0.0.1:80"
+
+# 4. SSH TCP Tunnel
+[[tunnels]]
+name = "ssh"
+protocol = "tcp"
+listen = "127.0.0.1:10022"
+target = "127.0.0.1:22"
+
+# 5. DNS UDP Tunnel
+[[tunnels]]
+name = "dns"
+protocol = "udp"
+listen = "127.0.0.1:10053"
+target = "1.1.1.1:53"
+```
+</details>
+
+---
+
+## 🗂️ Project Structure
+
+```text
+ws_bridge/
+├── wsb                     # Pre-built Linux x86_64 binary (v0.2.0)
+├── config.server.toml      # Sample server configuration
+├── config.client.toml      # Sample client configuration
+├── README.md               # Documentation (English)
+├── README.vi.md            # Documentation (Tiếng Việt)
+└── README.zh-CN.md         # Documentation (简体中文)
+```
+
+---
+
+## 📝 License
+
+MIT © [conghoa004](https://github.com/conghoa004)
